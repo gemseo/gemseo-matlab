@@ -374,7 +374,7 @@ def test_parallel():
 def test_use_of_configure(
     enable_discipline_statistics: bool, enable_function_statistics: bool
 ) -> None:
-    """Test that the use of ``gemseo.configure()`` does not change the behaviour.
+    """Test that setting ``gemseo.configuration`` does not change the behaviour.
 
     Issues may happen by using the cleaning interval option
     since it needs the access of statistics.

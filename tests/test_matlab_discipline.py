@@ -333,24 +333,23 @@ def test_serialize(tmp_path):
     assert out["y"] == pytest.approx(4)
 
 
-@pytest.mark.slow
-def test_parallel():
-    """Test multiprocessing with matlab discipline.
+def _execute_in_parallel_and_check(
+    discipline: MatlabDiscipline, n_samples: int
+) -> None:
+    """Execute a discipline with a DOE on 2 processes and check the process IDs.
 
-    We check that the outputs are correctly computed from different process ID.
+    Args:
+        discipline: The discipline to execute.
+        n_samples: The number of samples.
     """
-    mat = MatlabDiscipline(MATLAB_PARALLEL_FUNC)
-
     ds = DesignSpace()
     ds.add_variable("x", lower_bound=-10, upper_bound=10)
 
     scenario = MDOScenario(
-        [mat], design_space=ds, formulation_settings=DisciplinaryOpt_Settings()
+        [discipline], design_space=ds, formulation_settings=DisciplinaryOpt_Settings()
     )
     scenario.add_objective("y", minimize=True)
     scenario.add_observable("pid")
-
-    n_samples = 10
     scenario.execute(
         algorithm_settings=DiagonalDOE_Settings(n_samples=n_samples, n_processes=2)
     )
@@ -369,6 +368,16 @@ def test_parallel():
 
 
 @pytest.mark.slow
+def test_parallel():
+    """Test multiprocessing with matlab discipline.
+
+    We check that the outputs are correctly computed from different process ID.
+    """
+    _execute_in_parallel_and_check(MatlabDiscipline(MATLAB_PARALLEL_FUNC), 10)
+
+
+@pytest.mark.slow
+@pytest.mark.usefixtures("restore_configuration_options")
 @pytest.mark.parametrize("enable_discipline_statistics", [True, False])
 @pytest.mark.parametrize("enable_function_statistics", [True, False])
 def test_use_of_configure(
@@ -383,31 +392,6 @@ def test_use_of_configure(
     """
     configuration.enable_discipline_statistics = enable_discipline_statistics
     configuration.enable_function_statistics = enable_function_statistics
-
-    mat = MatlabDiscipline(MATLAB_PARALLEL_FUNC, cleaning_interval=2)
-
-    ds = DesignSpace()
-    ds.add_variable("x", lower_bound=-10, upper_bound=10)
-
-    scenario = MDOScenario(
-        [mat], design_space=ds, formulation_settings=DisciplinaryOpt_Settings()
+    _execute_in_parallel_and_check(
+        MatlabDiscipline(MATLAB_PARALLEL_FUNC, cleaning_interval=2), 4
     )
-    scenario.add_objective("y", minimize=True)
-    scenario.add_observable("pid")
-
-    n_samples = 4
-    scenario.execute(
-        algorithm_settings=DiagonalDOE_Settings(n_samples=n_samples, n_processes=2)
-    )
-    outputs, _ = scenario.formulation.problem.database.get_history(
-        function_names=["pid", "y"]
-    )
-
-    # split outputs in two separate arrays depending on PID
-    outputs = array(outputs)
-    pid_1 = outputs[0, 0]
-    out_1 = compress(outputs[:, 0] == pid_1, outputs, axis=0)
-    out_2 = compress(outputs[:, 0] != pid_1, outputs, axis=0)
-
-    assert out_1.shape[0] != n_samples
-    assert out_2.shape[0] == n_samples - out_1.shape[0]

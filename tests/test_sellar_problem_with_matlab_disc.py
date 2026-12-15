@@ -98,12 +98,15 @@ def build_matlab_scenario():
     return scenario
 
 
-def test_matlab_jacobians_sellar1():
-    """Check that jacobian matrices returned by matlab functions are correct with
-    respect to finite difference computation for Sellar1."""
+@pytest.mark.parametrize(
+    "index", range(3), ids=["sellar_1", "sellar_2", "sellar_system"]
+)
+def test_matlab_jacobians(index):
+    """Check that the Jacobian returned by a MATLAB function matches finite
+    differences."""
     threshold = 1e-7
-    for discipline in build_matlab_disciplines():
-        assert check_jacobian(discipline, step=1e-7, atol=threshold, rtol=threshold)
+    discipline = build_matlab_disciplines()[index]
+    assert check_jacobian(discipline, step=1e-7, atol=threshold, rtol=threshold)
 
 
 def test_matlab_optim_results():

@@ -110,10 +110,13 @@ class MatlabDiscipline(Discipline):
 
     JAC_PREFIX: ClassVar[str] = "jac_"
 
-    _attr_not_to_serialize = Discipline._attr_not_to_serialize.union([
-        "_MatlabDiscipline__engine",
-        "__n_executions",
-    ])
+    _attr_not_to_serialize: ClassVar[set[str]] = (
+        Discipline._attr_not_to_serialize.union([
+            "_MatlabDiscipline__engine",
+            "__n_executions",
+        ])
+    )
+    """The attributes that shall be skipped at serialization."""
 
     __TMP_ATTR_FOR_SERIALIZED_ENGINE_NAME: Final[str] = "matlab_engine_name"
 

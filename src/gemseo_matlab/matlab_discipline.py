@@ -654,8 +654,8 @@ class MatlabDiscipline(Discipline):
         """
         file_path = Path(file_path)
         save_matlab_file(self.io.get_merged_data(), file_path=file_path)
-        msg = (
-            f"Local data of discipline {self.name} exported to "
-            f"{file_path.name}.mat successfully."
+        LOGGER.info(
+            "Local data of discipline %s exported to %s.mat successfully.",
+            self.name,
+            file_path.name,
         )
-        LOGGER.info(msg)

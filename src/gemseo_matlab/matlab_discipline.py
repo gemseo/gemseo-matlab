@@ -603,22 +603,15 @@ class MatlabDiscipline(Discipline):
             for in_name in self.__inputs:
                 self.jac[out_name][in_name] = np.atleast_2d(jac_vals[cpt])
 
-                if self.jac[out_name][in_name].shape != (
+                expected_shape = (
                     self.__outputs_size[out_name],
                     self.__inputs_size[in_name],
-                ):
+                )
+                if self.jac[out_name][in_name].shape != expected_shape:
                     msg = (
-                        "Jacobian term 'jac_d{}_d{}' "
-                        "has the wrong size {} whereas it should "
-                        "be {}.".format(
-                            out_name,
-                            in_name,
-                            self.jac[out_name][in_name].shape,
-                            (
-                                self.__outputs_size[out_name],
-                                self.__inputs_size[in_name],
-                            ),
-                        )
+                        f"Jacobian term 'jac_d{out_name}_d{in_name}' "
+                        f"has the wrong size {self.jac[out_name][in_name].shape} "
+                        f"whereas it should be {expected_shape}."
                     )
                     raise ValueError(msg)
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import pickle
 import re
+from typing import TYPE_CHECKING
 
 import pytest
 from gemseo import configuration
@@ -31,6 +32,9 @@ from gemseo_matlab.matlab_data_processor import load_matlab_file
 from gemseo_matlab.matlab_discipline import MatlabDiscipline
 
 from .matlab_files import MATLAB_FILES_DIR_PATH
+
+if TYPE_CHECKING:
+    from numpy.typing import NDArray
 
 MATLAB_SIMPLE_FUNC = MATLAB_FILES_DIR_PATH / "dummy_test.m"
 MATLAB_PARALLEL_FUNC = MATLAB_FILES_DIR_PATH / "dummy_test_parallel.m"
@@ -333,14 +337,18 @@ def test_serialize(tmp_path):
     assert out["y"] == pytest.approx(4)
 
 
-def _execute_in_parallel_and_check(
+def _execute_in_parallel(
     discipline: MatlabDiscipline, n_samples: int
-) -> None:
-    """Execute a discipline with a DOE on 2 processes and check the process IDs.
+) -> tuple[NDArray[float], NDArray[float]]:
+    """Execute a discipline with a DOE on 2 processes.
 
     Args:
         discipline: The discipline to execute.
         n_samples: The number of samples.
+
+    Returns:
+        The outputs ``(pid, y)`` computed by the process of the first sample,
+        then those computed by the other process.
     """
     ds = DesignSpace()
     ds.add_variable("x", lower_bound=-10, upper_bound=10)
@@ -356,42 +364,73 @@ def _execute_in_parallel_and_check(
     outputs, _ = scenario.formulation.problem.database.get_history(
         function_names=["pid", "y"]
     )
-
-    # split outputs in two separate arrays depending on PID
     outputs = array(outputs)
     pid_1 = outputs[0, 0]
-    out_1 = compress(outputs[:, 0] == pid_1, outputs, axis=0)
-    out_2 = compress(outputs[:, 0] != pid_1, outputs, axis=0)
-
-    assert out_1.shape[0] != n_samples
-    assert out_2.shape[0] == n_samples - out_1.shape[0]
-
-
-@pytest.mark.slow
-def test_parallel():
-    """Test multiprocessing with matlab discipline.
-
-    We check that the outputs are correctly computed from different process ID.
-    """
-    _execute_in_parallel_and_check(MatlabDiscipline(MATLAB_PARALLEL_FUNC), 10)
+    return (
+        compress(outputs[:, 0] == pid_1, outputs, axis=0),
+        compress(outputs[:, 0] != pid_1, outputs, axis=0),
+    )
 
 
 @pytest.mark.slow
 @pytest.mark.usefixtures("restore_configuration_options")
-@pytest.mark.parametrize("enable_discipline_statistics", [True, False])
-@pytest.mark.parametrize("enable_function_statistics", [True, False])
-def test_use_of_configure(
-    enable_discipline_statistics: bool, enable_function_statistics: bool
+@pytest.mark.parametrize(
+    ("n_samples", "cleaning_interval", "configuration_options"),
+    [
+        pytest.param(10, 0, {}, id="default"),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": True,
+                "enable_function_statistics": True,
+            },
+            id="cleaning-discipline_statistics-function_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": True,
+                "enable_function_statistics": False,
+            },
+            id="cleaning-discipline_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": False,
+                "enable_function_statistics": True,
+            },
+            id="cleaning-function_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": False,
+                "enable_function_statistics": False,
+            },
+            id="cleaning",
+        ),
+    ],
+)
+def test_parallel(
+    n_samples: int, cleaning_interval: int, configuration_options: dict[str, bool]
 ) -> None:
-    """Test that setting ``gemseo.configuration`` does not change the behaviour.
+    """Check that the samples of a DOE are computed by two processes.
 
-    Issues may happen by using the cleaning interval option
-    since it needs the access of statistics.
-
-    Inspired from the test: ``test_parallel``.
+    The cleaning interval and the ``gemseo.configuration`` statistics must not change
+    this behaviour, since cleaning the MATLAB workspace needs the statistics.
     """
-    configuration.enable_discipline_statistics = enable_discipline_statistics
-    configuration.enable_function_statistics = enable_function_statistics
-    _execute_in_parallel_and_check(
-        MatlabDiscipline(MATLAB_PARALLEL_FUNC, cleaning_interval=2), 4
+    for name, value in configuration_options.items():
+        setattr(configuration, name, value)
+
+    discipline = MatlabDiscipline(
+        MATLAB_PARALLEL_FUNC, cleaning_interval=cleaning_interval
     )
+    out_1, out_2 = _execute_in_parallel(discipline, n_samples)
+
+    assert out_1.shape[0] != n_samples
+    assert out_2.shape[0] == n_samples - out_1.shape[0]

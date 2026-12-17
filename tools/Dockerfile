@@ -27,7 +27,8 @@ RUN  apt update \
   && apt --yes autoremove \
   && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir uv rust-just \
+# The base image is Ubuntu 24.04, whose system Python is externally managed (PEP 668).
+RUN pip install --no-cache-dir --break-system-packages uv rust-just \
   && mkdir -p $HOME/.local/bin \
   && ln -s $(which uv) $HOME/.local/bin/uv
 

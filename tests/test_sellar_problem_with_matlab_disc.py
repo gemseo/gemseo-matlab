@@ -102,8 +102,7 @@ def build_matlab_scenario():
     "index", range(3), ids=["sellar_1", "sellar_2", "sellar_system"]
 )
 def test_matlab_jacobians(index):
-    """Check that the Jacobian returned by a MATLAB function matches finite
-    differences."""
+    """Check the Jacobian returned by a MATLAB function against finite differences."""
     threshold = 1e-7
     discipline = build_matlab_disciplines()[index]
     assert check_jacobian(discipline, step=1e-7, atol=threshold, rtol=threshold)

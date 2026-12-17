@@ -26,6 +26,7 @@ from gemseo.scenario import MDOScenario
 from gemseo.space import DesignSpace
 from numpy import array
 from numpy import compress
+from numpy.testing import assert_allclose
 
 from gemseo_matlab.engine import get_matlab_engine
 from gemseo_matlab.matlab_data_processor import load_matlab_file
@@ -34,6 +35,8 @@ from gemseo_matlab.matlab_discipline import MatlabDiscipline
 from .matlab_files import MATLAB_FILES_DIR_PATH
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from numpy.typing import NDArray
 
 MATLAB_SIMPLE_FUNC = MATLAB_FILES_DIR_PATH / "dummy_test.m"
@@ -259,7 +262,7 @@ def test_run_user_multidim():
         MATLAB_SIMPLE_FUNC_MULTIDIM, matlab_data_path=FCT_MULTIDIM_DATASET
     )
     mat.execute({"x": array([1, 2]), "y": array([3])})
-    assert array(mat.io.get("z1")) == pytest.approx(array([1, 5]))
+    assert_allclose(mat.io.get("z1"), [1, 5])
     assert mat.io.get("z2") == pytest.approx(11)
 
 
@@ -271,7 +274,7 @@ def test_run_user_multidim_no_extension_data():
         root_search_path=MATLAB_FILES_DIR_PATH,
     )
     mat.execute({"x": array([1, 2]), "y": array([3])})
-    assert array(mat.io.get("z1")) == pytest.approx(array([1, 5]))
+    assert_allclose(mat.io.get("z1"), [1, 5])
     assert mat.io.get("z2") == pytest.approx(11)
 
 
@@ -417,12 +420,13 @@ def _execute_in_parallel(
     ],
 )
 def test_parallel(
-    n_samples: int, cleaning_interval: int, configuration_options: dict[str, bool]
+    n_samples: int, cleaning_interval: int, configuration_options: Mapping[str, bool]
 ) -> None:
     """Check that the samples of a DOE are computed by two processes.
 
-    The cleaning interval and the ``gemseo.configuration`` statistics must not change
-    this behaviour, since cleaning the MATLAB workspace needs the statistics.
+    The cleaning interval and the ``gemseo.configuration`` statistics
+    must not change this behaviour,
+    since cleaning the MATLAB workspace needs the statistics.
     """
     for name, value in configuration_options.items():
         setattr(configuration, name, value)

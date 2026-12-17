@@ -20,7 +20,6 @@ from pathlib import Path
 import matlab
 import numpy as np
 import pytest
-from gemseo.util.platform import platform_is_windows
 
 from gemseo_matlab.engine import get_matlab_engine
 
@@ -107,7 +106,8 @@ def test_execute(x, res, matlab_engine):
     assert res == matlab_engine.execute_function("dummy_test", x, nargout=1)
 
 
-@pytest.mark.skipif(platform_is_windows, reason="No License for parallel.")
+# No license for MATLAB parallel computing on Windows.
+@pytest.mark.skip_under_windows
 def test_parallel(matlab_engine):
     """If parallel exist, test that it starts and stop correctly."""
     matlab_engine.start_parallel_computing(4)

@@ -27,7 +27,7 @@ RUN  apt update \
   && apt --yes autoremove \
   && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir 'tox<5' tox-uv rust-just \
+RUN pip install --no-cache-dir uv rust-just \
   && mkdir -p $HOME/.local/bin \
   && ln -s $(which uv) $HOME/.local/bin/uv
 

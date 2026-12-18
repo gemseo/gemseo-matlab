@@ -20,24 +20,17 @@
 from __future__ import annotations
 
 import os
-import sys
+import tomllib
 from collections import defaultdict
 from collections.abc import Iterable
 from importlib.metadata import distributions
 from itertools import chain
 from pathlib import Path
 from textwrap import dedent
-from typing import Union
 
 from jinja2 import StrictUndefined
 from jinja2.sandbox import SandboxedEnvironment
 from packaging.requirements import Requirement
-
-# YORE: EOL 3.10: Replace block with line 2.
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 project_dir = Path(os.getenv("MKDOCS_CONFIG_DIR", "."))
 with project_dir.joinpath("pyproject.toml").open("rb") as pyproject_file:
@@ -46,12 +39,14 @@ project = pyproject["project"]
 project_name = project["name"]
 devdeps = [
     dep
-    for group in pyproject["dependency-groups"].values()
+    for group_name, group in pyproject["dependency-groups"].items()
+    # The dev group includes other groups.
+    if group_name != "dev"
     for dep in group
     if not dep.startswith("-e")
 ]
 
-PackageMetadata = dict[str, Union[str, Iterable[str]]]
+PackageMetadata = dict[str, str | Iterable[str]]
 Metadata = dict[str, PackageMetadata]
 
 

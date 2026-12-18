@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from gemseo.optimization import SLSQP_Settings
 
 # skip if matlab API is not found.
 pytest.importorskip("matlab")
 
+from gemseo import check_jacobian  # noqa: E402
 from gemseo import create_discipline  # noqa: E402
 from gemseo import create_scenario  # noqa: E402
-from gemseo.algos.design_space import DesignSpace  # noqa: E402
+from gemseo.space import DesignSpace  # noqa: E402
 
 from .matlab_files import MATLAB_FILES_DIR_PATH  # noqa: E402
 
@@ -96,17 +98,14 @@ def build_matlab_scenario():
     return scenario
 
 
-def test_matlab_jacobians_sellar1():
-    """Check that jacobian matrices returned by matlab functions are correct with
-    respect to finite difference computation for Sellar1."""
-    sellar1, sellar2, sellar_system = build_matlab_disciplines()
-
+@pytest.mark.parametrize(
+    "index", range(3), ids=["sellar_1", "sellar_2", "sellar_system"]
+)
+def test_matlab_jacobians(index):
+    """Check the Jacobian returned by a MATLAB function against finite differences."""
     threshold = 1e-7
-    step = 1e-7
-
-    assert sellar1.check_jacobian(step=step, threshold=threshold)
-    assert sellar2.check_jacobian(step=step, threshold=threshold)
-    assert sellar_system.check_jacobian(step=step, threshold=threshold)
+    discipline = build_matlab_disciplines()[index]
+    assert check_jacobian(discipline, step=1e-7, atol=threshold, rtol=threshold)
 
 
 def test_matlab_optim_results():
@@ -115,14 +114,14 @@ def test_matlab_optim_results():
     Jacobians are computed.
     """
     scenario = build_matlab_scenario()
-    scenario.execute(algo_name="SLSQP", max_iter=20)
+    scenario.execute(algorithm_settings=SLSQP_Settings(max_iter=20))
 
     # ref values are taken from the doc "Sellar Problem"
 
     optim_res = scenario.optimization_result
     assert optim_res.f_opt == pytest.approx(3.18339, rel=0.001)
 
-    x_opt = scenario.design_space.get_current_value(as_dict=True)
+    x_opt = scenario.input_space.get_current_value(as_dict=True)
     assert x_opt["x"] == pytest.approx(0.0, abs=0.0001)
     assert x_opt["z"][0] == pytest.approx(1.9776, abs=0.0001)
     assert x_opt["z"][1] == pytest.approx(0.0, abs=0.0001)

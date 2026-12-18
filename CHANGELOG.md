@@ -26,6 +26,19 @@ The format is based on
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Develop
+
+### Added
+
+- Support for GEMSEO v7.
+
+### Removed
+
+- Support for GEMSEO v6.
+- Support for Python 3.10.
+- Support for MATLAB r2022b and r2023a, whose Python API does not support Python 3.11.
+- The dependency on `strenum`.
+
 ## Version 2.0.4 (October 2025)
 
 ### Added
@@ -65,10 +78,10 @@ and this project adheres to
 ### Changed
 
 - The following arguments of `MatlabDiscipline` constructor were changed:
-  - `matlab_fct` to `matlab_function_path`
-  - `search_file` to `root_search_path`
-  - `matlab_data_file` to `matlab_data_path`
-  - `clean_cache_each_n` to `cleaning_interval`
+    - `matlab_fct` to `matlab_function_path`
+    - `search_file` to `root_search_path`
+    - `matlab_data_file` to `matlab_data_path`
+    - `clean_cache_each_n` to `cleaning_interval`
 
 ## Version 1.0.3 (December 2023)
 

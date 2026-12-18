@@ -350,7 +350,7 @@ def _execute_in_parallel(
         n_samples: The number of samples.
 
     Returns:
-        The outputs ``(pid, y)`` computed by the process of the first sample,
+        The outputs `(pid, y)` computed by the process of the first sample,
         then those computed by the other process.
     """
     ds = DesignSpace()

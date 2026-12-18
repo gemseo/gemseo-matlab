@@ -16,19 +16,28 @@ from __future__ import annotations
 
 import pickle
 import re
+from typing import TYPE_CHECKING
 
 import pytest
-from gemseo import configure
-from gemseo.algos.design_space import DesignSpace
-from gemseo.scenarios.doe_scenario import DOEScenario
+from gemseo import configuration
+from gemseo.doe import DiagonalDOE_Settings
+from gemseo.formulation import DisciplinaryOpt_Settings
+from gemseo.scenario import MDOScenario
+from gemseo.space import DesignSpace
 from numpy import array
 from numpy import compress
+from numpy.testing import assert_allclose
 
 from gemseo_matlab.engine import get_matlab_engine
 from gemseo_matlab.matlab_data_processor import load_matlab_file
 from gemseo_matlab.matlab_discipline import MatlabDiscipline
 
 from .matlab_files import MATLAB_FILES_DIR_PATH
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from numpy.typing import NDArray
 
 MATLAB_SIMPLE_FUNC = MATLAB_FILES_DIR_PATH / "dummy_test.m"
 MATLAB_PARALLEL_FUNC = MATLAB_FILES_DIR_PATH / "dummy_test_parallel.m"
@@ -226,7 +235,7 @@ def test_run_builtin():
     values."""
     mat = MatlabDiscipline("cos", input_names=["x"], output_names=["out"])
     mat.execute({"x": array([0])})
-    assert mat.io.data["out"] == pytest.approx(1)
+    assert mat.io.get("out") == pytest.approx(1)
 
 
 @pytest.mark.parametrize("cleaning_interval", [0, 1])
@@ -234,7 +243,7 @@ def test_run_user(cleaning_interval: int):
     """Test that user matlab function is correctly called and returned right values."""
     mat = MatlabDiscipline(MATLAB_SIMPLE_FUNC, cleaning_interval=cleaning_interval)
     mat.execute({"x": array([2])})
-    assert mat.io.data["y"] == pytest.approx(4)
+    assert mat.io.get("y") == pytest.approx(4)
 
 
 def test_run_user_new_names():
@@ -244,7 +253,7 @@ def test_run_user_new_names():
         MATLAB_SIMPLE_FUNC, input_names=["in1"], output_names=["out"]
     )
     mat.execute({"in1": array([3])})
-    assert mat.io.data["out"] == pytest.approx(9)
+    assert mat.io.get("out") == pytest.approx(9)
 
 
 def test_run_user_multidim():
@@ -253,8 +262,8 @@ def test_run_user_multidim():
         MATLAB_SIMPLE_FUNC_MULTIDIM, matlab_data_path=FCT_MULTIDIM_DATASET
     )
     mat.execute({"x": array([1, 2]), "y": array([3])})
-    assert array(mat.io.data["z1"]) == pytest.approx(array([1, 5]))
-    assert mat.io.data["z2"] == pytest.approx(11)
+    assert_allclose(mat.io.get("z1"), [1, 5])
+    assert mat.io.get("z2") == pytest.approx(11)
 
 
 def test_run_user_multidim_no_extension_data():
@@ -265,8 +274,8 @@ def test_run_user_multidim_no_extension_data():
         root_search_path=MATLAB_FILES_DIR_PATH,
     )
     mat.execute({"x": array([1, 2]), "y": array([3])})
-    assert array(mat.io.data["z1"]) == pytest.approx(array([1, 5]))
-    assert mat.io.data["z2"] == pytest.approx(11)
+    assert_allclose(mat.io.get("z1"), [1, 5])
+    assert mat.io.get("z2") == pytest.approx(11)
 
 
 def test_run_user_multidim_jac():
@@ -282,7 +291,7 @@ def test_run_user_multidim_jac():
     assert array(mat.jac["z1"]["y"]) == pytest.approx(array([[0], [54]]))
     assert array(mat.jac["z2"]["x"]) == pytest.approx(array([[4, 0]]))
     assert array(mat.jac["z2"]["y"]) == pytest.approx(array([[6]]))
-    assert len(mat.io.data) == 4
+    assert len(mat.io.get_merged_data()) == 4
 
 
 def test_run_user_multidim_jac_wrong_size():
@@ -331,73 +340,101 @@ def test_serialize(tmp_path):
     assert out["y"] == pytest.approx(4)
 
 
-@pytest.mark.slow
-def test_parallel():
-    """Test multiprocessing with matlab discipline.
+def _execute_in_parallel(
+    discipline: MatlabDiscipline, n_samples: int
+) -> tuple[NDArray[float], NDArray[float]]:
+    """Execute a discipline with a DOE on 2 processes.
 
-    We check that the outputs are correctly computed from different process ID.
+    Args:
+        discipline: The discipline to execute.
+        n_samples: The number of samples.
+
+    Returns:
+        The outputs `(pid, y)` computed by the process of the first sample,
+        then those computed by the other process.
     """
-    mat = MatlabDiscipline(MATLAB_PARALLEL_FUNC)
-
     ds = DesignSpace()
     ds.add_variable("x", lower_bound=-10, upper_bound=10)
 
-    scenario = DOEScenario([mat], "y", ds, formulation_name="DisciplinaryOpt")
+    scenario = MDOScenario(
+        [discipline], design_space=ds, formulation_settings=DisciplinaryOpt_Settings()
+    )
+    scenario.add_objective("y", minimize=True)
     scenario.add_observable("pid")
-
-    n_samples = 10
-    scenario.execute(algo_name="DiagonalDOE", n_samples=n_samples, n_processes=2)
-    outputs, _ = scenario.formulation.optimization_problem.database.get_history(
+    scenario.execute(
+        algorithm_settings=DiagonalDOE_Settings(n_samples=n_samples, n_processes=2)
+    )
+    outputs, _ = scenario.formulation.problem.database.get_history(
         function_names=["pid", "y"]
     )
-
-    # split outputs in two separate arrays depending on PID
     outputs = array(outputs)
     pid_1 = outputs[0, 0]
-    out_1 = compress(outputs[:, 0] == pid_1, outputs, axis=0)
-    out_2 = compress(outputs[:, 0] != pid_1, outputs, axis=0)
-
-    assert out_1.shape[0] != n_samples
-    assert out_2.shape[0] == n_samples - out_1.shape[0]
+    return (
+        compress(outputs[:, 0] == pid_1, outputs, axis=0),
+        compress(outputs[:, 0] != pid_1, outputs, axis=0),
+    )
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("enable_discipline_statistics", [True, False])
-@pytest.mark.parametrize("enable_function_statistics", [True, False])
-def test_use_of_configure(
-    enable_discipline_statistics: bool, enable_function_statistics: bool
+@pytest.mark.usefixtures("restore_configuration_options")
+@pytest.mark.parametrize(
+    ("n_samples", "cleaning_interval", "configuration_options"),
+    [
+        pytest.param(10, 0, {}, id="default"),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": True,
+                "enable_function_statistics": True,
+            },
+            id="cleaning-discipline_statistics-function_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": True,
+                "enable_function_statistics": False,
+            },
+            id="cleaning-discipline_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": False,
+                "enable_function_statistics": True,
+            },
+            id="cleaning-function_statistics",
+        ),
+        pytest.param(
+            4,
+            2,
+            {
+                "enable_discipline_statistics": False,
+                "enable_function_statistics": False,
+            },
+            id="cleaning",
+        ),
+    ],
+)
+def test_parallel(
+    n_samples: int, cleaning_interval: int, configuration_options: Mapping[str, bool]
 ) -> None:
-    """Test that the use of ``gemseo.configure()`` does not change the behaviour.
+    """Check that the samples of a DOE are computed by two processes.
 
-    Issues may happen by using the cleaning interval option
-    since it needs the access of statistics.
-
-    Inspired from the test: ``test_parallel``.
+    The cleaning interval and the ``gemseo.configuration`` statistics
+    must not change this behaviour,
+    since cleaning the MATLAB workspace needs the statistics.
     """
-    configure(
-        enable_discipline_statistics=enable_discipline_statistics,
-        enable_function_statistics=enable_function_statistics,
+    for name, value in configuration_options.items():
+        setattr(configuration, name, value)
+
+    discipline = MatlabDiscipline(
+        MATLAB_PARALLEL_FUNC, cleaning_interval=cleaning_interval
     )
-
-    mat = MatlabDiscipline(MATLAB_PARALLEL_FUNC, cleaning_interval=2)
-
-    ds = DesignSpace()
-    ds.add_variable("x", lower_bound=-10, upper_bound=10)
-
-    scenario = DOEScenario([mat], "y", ds, formulation_name="DisciplinaryOpt")
-    scenario.add_observable("pid")
-
-    n_samples = 4
-    scenario.execute(algo_name="DiagonalDOE", n_samples=n_samples, n_processes=2)
-    outputs, _ = scenario.formulation.optimization_problem.database.get_history(
-        function_names=["pid", "y"]
-    )
-
-    # split outputs in two separate arrays depending on PID
-    outputs = array(outputs)
-    pid_1 = outputs[0, 0]
-    out_1 = compress(outputs[:, 0] == pid_1, outputs, axis=0)
-    out_2 = compress(outputs[:, 0] != pid_1, outputs, axis=0)
+    out_1, out_2 = _execute_in_parallel(discipline, n_samples)
 
     assert out_1.shape[0] != n_samples
     assert out_2.shape[0] == n_samples - out_1.shape[0]

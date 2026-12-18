@@ -46,11 +46,11 @@ from typing import Final
 
 import matlab.engine
 import numpy as np
-from gemseo.core.discipline.discipline import Discipline
 from gemseo.core.parallel_execution.callable_parallel_execution import (
     CallableParallelExecution,
 )
-from gemseo.utils.portable_path import to_os_specific
+from gemseo.discipline import Discipline
+from gemseo.util.portable_path import to_os_specific
 
 from gemseo_matlab.engine import get_matlab_engine
 from gemseo_matlab.matlab_data_processor import MatlabDataProcessor
@@ -66,7 +66,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from multiprocessing.sharedctypes import Synchronized
 
-    from gemseo.typing import StrKeyMapping
+    from gemseo.util.typing import StrKeyMapping
 
     from gemseo_matlab.engine import MatlabEngine
 
@@ -110,10 +110,13 @@ class MatlabDiscipline(Discipline):
 
     JAC_PREFIX: ClassVar[str] = "jac_"
 
-    _ATTR_NOT_TO_SERIALIZE = Discipline._ATTR_NOT_TO_SERIALIZE.union([
-        "_MatlabDiscipline__engine",
-        "__n_executions",
-    ])
+    _attr_not_to_serialize: ClassVar[set[str]] = (
+        Discipline._attr_not_to_serialize.union([
+            "_MatlabDiscipline__engine",
+            "__n_executions",
+        ])
+    )
+    """The attributes that shall be skipped at serialization."""
 
     __TMP_ATTR_FOR_SERIALIZED_ENGINE_NAME: Final[str] = "matlab_engine_name"
 
@@ -156,7 +159,7 @@ class MatlabDiscipline(Discipline):
         """  # noqa: D205, D212, D415
         super().__init__(name=name)
         # Force multiprocessing the spwan method
-        CallableParallelExecution.MULTI_PROCESSING_START_METHOD = (
+        CallableParallelExecution.multi_processing_start_method = (
             CallableParallelExecution.MultiProcessingStartMethod.SPAWN
         )
         self.__fct_name = None
@@ -256,7 +259,7 @@ class MatlabDiscipline(Discipline):
 
     @property
     def function_name(self) -> str:
-        """Return the name of the function."""
+        """The name of the function."""
         return self.__fct_name
 
     @staticmethod
@@ -590,7 +593,7 @@ class MatlabDiscipline(Discipline):
         """
         # Those data will be processed by the data_processor and overwritten after _run,
         # here they are necessary for Initializing the jacobian.
-        self.io.data.update(output_data)
+        self.io.update_output_data(output_data)
 
         self._init_jacobian()
 
@@ -600,22 +603,15 @@ class MatlabDiscipline(Discipline):
             for in_name in self.__inputs:
                 self.jac[out_name][in_name] = np.atleast_2d(jac_vals[cpt])
 
-                if self.jac[out_name][in_name].shape != (
+                expected_shape = (
                     self.__outputs_size[out_name],
                     self.__inputs_size[in_name],
-                ):
+                )
+                if self.jac[out_name][in_name].shape != expected_shape:
                     msg = (
-                        "Jacobian term 'jac_d{}_d{}' "
-                        "has the wrong size {} whereas it should "
-                        "be {}.".format(
-                            out_name,
-                            in_name,
-                            self.jac[out_name][in_name].shape,
-                            (
-                                self.__outputs_size[out_name],
-                                self.__inputs_size[in_name],
-                            ),
-                        )
+                        f"Jacobian term 'jac_d{out_name}_d{in_name}' "
+                        f"has the wrong size {self.jac[out_name][in_name].shape} "
+                        f"whereas it should be {expected_shape}."
                     )
                     raise ValueError(msg)
 
@@ -650,9 +646,9 @@ class MatlabDiscipline(Discipline):
             file_path: The path where to save the file.
         """
         file_path = Path(file_path)
-        save_matlab_file(self.io.data, file_path=file_path)
-        msg = (
-            f"Local data of discipline {self.name} exported to "
-            f"{file_path.name}.mat successfully."
+        save_matlab_file(self.io.get_merged_data(), file_path=file_path)
+        LOGGER.info(
+            "Local data of discipline %s exported to %s.mat successfully.",
+            self.name,
+            file_path.name,
         )
-        LOGGER.info(msg)

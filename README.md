@@ -34,10 +34,8 @@ MATLAB wrapper for GEMSEO
 
     | Python | Matlab | matlabengine |
     |:------:|:------:|:------------:|
-    | 3.10 | r2022b | 9.13 |
-    | 3.10 | r2023a | 9.14 |
-    | 3.10, 3.11 | r2023b | 23.2 |
-    | 3.10, 3.11 | r2024a | 24.1 |
+    | 3.11 | r2023b | 23.2 |
+    | 3.11 | r2024a | 24.1 |
 
     To make sure that MATLAB works fine through the Python API, start a
     Python interpreter and check that there is no error when executing
@@ -49,16 +47,14 @@ See [pip](https://pip.pypa.io/en/stable/getting-started/) for more information.
 
 ## Development
 
-For testing with `tox`, set the environment variable
-`MATLAB_PIP_REQ_SPEC` to point to the URL or path of a `pip` installable
-version of the MATLAB Python API, with eventually a conditional
-dependency on the Python version:
+To run the tests, install the MATLAB Engine API for Python
+that matches your MATLAB version, where `X.Y` is the version number in the above table:
 
 ``` console
-export MATLAB_PIP_REQ_SPEC="matlabengine~=X.Y.0"
+uv sync
+uv pip install "matlabengine~=X.Y.0"
+just test
 ```
-
-where `X.Y` is the version number in above table.
 
 ## Docker
 
